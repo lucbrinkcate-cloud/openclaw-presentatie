@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenClaw — Luc's AI Assistant Journey</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Manrope:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #070a14;
+    --navy2: #0d1226;
+    --purple: #7c3aed;
+    --purple-light: #a78bfa;
+    --purple-dim: #4c1d95;
+    --cyan: #06d6a0;
+    --white: #f0f2ff;
+    --grey: #8892b0;
+    --grey2: #4a5578;
+    --card-bg: rgba(255,255,255,0.04);
+    --card-border: rgba(124,58,237,0.2);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family:'Manrope',sans-serif;
+    background:var(--navy);
+    color:var(--white);
+    overflow:hidden;
+    height:100vh; width:100vw;
+    cursor:none;
+  }
+
+  /* Cursor */
+  .cursor { position:fixed; width:12px; height:12px; background:var(--purple-light); border-radius:50%; pointer-events:none; z-index:9999; transform:translate(-50%,-50%); mix-blend-mode:screen; }
+  .cursor-ring { position:fixed; width:36px; height:36px; border:1px solid rgba(167,139,250,0.4); border-radius:50%; pointer-events:none; z-index:9998; transform:translate(-50%,-50%); transition:all 0.18s ease; }
+
+  #bg-canvas { position:fixed; inset:0; z-index:0; pointer-events:none; }
+
+  /* Progress */
+  .progress-bar { position:fixed; top:0; left:0; height:2px; background:linear-gradient(90deg,var(--purple),var(--cyan)); z-index:100; transition:width 0.5s cubic-bezier(0.4,0,0.2,1); box-shadow:0 0 12px var(--purple); }
+
+  /* Section indicator */
+  .section-tag {
+    position:fixed; top:20px; left:50%; transform:translateX(-50%);
+    font-family:'IBM Plex Mono',monospace; font-size:0.65rem; letter-spacing:0.2em;
+    color:var(--grey2); text-transform:uppercase; z-index:100;
+    transition:opacity 0.4s; white-space:nowrap;
+  }
+
+  /* Nav */
+  .nav-dots { position:fixed; bottom:3.5vh; left:50%; transform:translateX(-50%); display:flex; gap:7px; z-index:100; }
+  .dot { width:5px; height:5px; border-radius:50%; background:var(--grey2); cursor:pointer; transition:all 0.3s; }
+  .dot.active { background:var(--purple-light); box-shadow:0 0 8px var(--purple); transform:scale(1.5); }
+  .dot.section-start { width:8px; border-radius:3px; }
+
+  .nav-arrow { position:fixed; top:50%; transform:translateY(-50%); background:rgba(124,58,237,0.08); border:1px solid var(--card-border); color:var(--grey); width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; z-index:100; transition:all 0.25s; font-size:1.1rem; }
+  .nav-arrow:hover { background:rgba(124,58,237,0.25); color:var(--purple-light); border-color:var(--purple); box-shadow:0 0 20px rgba(124,58,237,0.3); }
+  .nav-prev { left:2vw; } .nav-next { right:2vw; }
+  .slide-num { position:fixed; bottom:3.5vh; right:4vw; font-family:'IBM Plex Mono',monospace; font-size:0.72rem; color:var(--grey2); letter-spacing:0.15em; z-index:10; }
+  .slide-num span { color:var(--purple-light); }
+
+  /* Slides */
+  .slides-wrapper { position:relative; z-index:1; width:100%; height:100vh; }
+  .slide { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; padding:5vh 8vw; opacity:0; pointer-events:none; }
+  .slide.active { opacity:1; pointer-events:all; }
+  .slide.center { align-items:center; text-align:center; justify-content:center; }
+
+  /* Stagger */
+  .stagger > * { opacity:0; transform:translateY(18px); transition:opacity 0.5s ease,transform 0.5s ease; }
+  .slide.active .stagger > * { opacity:1; transform:translateY(0); }
+  .slide.active .stagger > *:nth-child(1){transition-delay:0.05s}
+  .slide.active .stagger > *:nth-child(2){transition-delay:0.12s}
+  .slide.active .stagger > *:nth-child(3){transition-delay:0.19s}
+  .slide.active .stagger > *:nth-child(4){transition-delay:0.26s}
+  .slide.active .stagger > *:nth-child(5){transition-delay:0.33s}
+  .slide.active .stagger > *:nth-child(6){transition-delay:0.40s}
+  .slide.active .stagger > *:nth-child(7){transition-delay:0.47s}
+  .slide.active .stagger > *:nth-child(8){transition-delay:0.54s}
+
+  /* Typography */
+  .logo-mark { font-family:'Syne',sans-serif; font-weight:800; line-height:1; background:linear-gradient(135deg,var(--purple-light) 0%,#c4b5fd 40%,var(--cyan) 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; filter:drop-shadow(0 0 40px rgba(124,58,237,0.5)); display:block; }
+  h2.slide-title { font-family:'Syne',sans-serif; font-size:clamp(1.6rem,3.5vw,2.6rem); font-weight:800; line-height:1.1; margin-bottom:1.5vh; }
+  h2.slide-title .acc { color:var(--purple-light); }
+  h2.slide-title .acc-c { color:var(--cyan); }
+  .overline { font-family:'IBM Plex Mono',monospace; font-size:0.65rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--cyan); margin-bottom:0.6rem; display:flex; align-items:center; gap:0.7rem; }
+  .overline::before { content:''; width:24px; height:1px; background:var(--cyan); }
+  .body-text { font-size:clamp(0.85rem,1.4vw,1.05rem); line-height:1.75; color:var(--grey); max-width:620px; margin-bottom:2vh; }
+
+  /* Cards */
+  .cards-grid { display:grid; gap:1rem; width:100%; }
+  .g2 { grid-template-columns:repeat(2,1fr); max-width:720px; }
+  .g3 { grid-template-columns:repeat(3,1fr); max-width:900px; }
+  .g4 { grid-template-columns:repeat(4,1fr); max-width:960px; }
+  .card { background:var(--card-bg); border:1px solid var(--card-border); border-radius:14px; padding:1.3rem 1.4rem; backdrop-filter:blur(10px); transition:all 0.3s; position:relative; overflow:hidden; }
+  .card::before { content:''; position:absolute; inset:0; background:linear-gradient(135deg,rgba(124,58,237,0.06) 0%,transparent 60%); pointer-events:none; }
+  .card:hover { border-color:var(--purple); transform:translateY(-3px); box-shadow:0 8px 30px rgba(124,58,237,0.2); }
+  .card h3 { font-family:'Syne',sans-serif; font-size:0.9rem; font-weight:700; color:var(--purple-light); margin-bottom:0.45rem; }
+  .card h3.c { color:var(--cyan); }
+  .card p { font-size:0.8rem; color:var(--grey); line-height:1.6; }
+  .card .tag { font-family:'IBM Plex Mono',monospace; font-size:0.58rem; background:rgba(6,214,160,0.12); color:var(--cyan); border:1px solid rgba(6,214,160,0.25); border-radius:4px; padding:1px 5px; margin-left:5px; }
+
+  /* Big feature card */
+  .feature-card { background:var(--card-bg); border:1px solid var(--card-border); border-radius:16px; padding:1.5rem 2rem; max-width:840px; width:100%; position:relative; overflow:hidden; }
+  .feature-card::before { content:''; position:absolute; top:0; left:0; right:0; height:1px; background:linear-gradient(90deg,transparent,var(--purple),transparent); }
+
+  /* Bullets */
+  .blist { list-style:none; max-width:700px; }
+  .blist li { display:flex; align-items:flex-start; gap:0.85rem; font-size:clamp(0.82rem,1.3vw,0.98rem); color:var(--grey); padding:0.5rem 0; border-bottom:1px solid rgba(255,255,255,0.04); line-height:1.55; }
+  .blist li:last-child { border-bottom:none; }
+  .blist li .num { width:24px; height:24px; border-radius:50%; background:var(--purple-dim); border:1px solid var(--purple); display:flex; align-items:center; justify-content:center; font-family:'IBM Plex Mono',monospace; font-size:0.62rem; color:var(--purple-light); flex-shrink:0; margin-top:1px; }
+  .blist li .dot-i { width:7px; height:7px; border-radius:50%; background:var(--purple); flex-shrink:0; margin-top:7px; box-shadow:0 0 8px var(--purple); }
+  .blist li strong { color:var(--purple-light); font-weight:600; }
+  .blist li strong.c { color:var(--cyan); }
+
+  /* Two col */
+  .two-col { display:grid; grid-template-columns:1fr 1fr; gap:2.5vw; width:100%; max-width:900px; }
+  .col-title { font-family:'Syne',sans-serif; font-size:0.95rem; font-weight:700; color:var(--purple-light); margin-bottom:0.9rem; }
+  .col-title.c { color:var(--cyan); }
+
+  /* Timeline */
+  .timeline { position:relative; max-width:820px; width:100%; padding-left:2rem; }
+  .timeline::before { content:''; position:absolute; left:0.45rem; top:6px; bottom:6px; width:1px; background:linear-gradient(to bottom,var(--purple),var(--cyan),transparent); }
+  .tl-item { position:relative; padding:0 0 1.1rem 2rem; display:flex; gap:1.1rem; }
+  .tl-item::before { content:''; position:absolute; left:-0.5rem; top:6px; width:9px; height:9px; border-radius:50%; background:var(--purple-light); box-shadow:0 0 10px var(--purple); border:2px solid var(--navy); }
+  .tl-label { font-family:'IBM Plex Mono',monospace; font-size:0.62rem; color:var(--cyan); letter-spacing:0.1em; white-space:nowrap; padding-top:2px; min-width:58px; }
+  .tl-content strong { font-family:'Syne',sans-serif; font-size:0.88rem; font-weight:700; color:var(--white); display:block; margin-bottom:0.15rem; }
+  .tl-content span { font-size:0.77rem; color:var(--grey); line-height:1.5; }
+
+  /* Pills */
+  .pills { display:flex; gap:0.8rem; flex-wrap:wrap; margin:1.5vh 0; }
+  .pill { background:rgba(124,58,237,0.1); border:1px solid var(--card-border); border-radius:999px; padding:0.35rem 1rem; font-family:'IBM Plex Mono',monospace; font-size:0.68rem; color:var(--purple-light); letter-spacing:0.05em; }
+  .pill.c { background:rgba(6,214,160,0.08); border-color:rgba(6,214,160,0.25); color:var(--cyan); }
+
+  /* Big quote */
+  .big-quote { font-family:'Syne',sans-serif; font-size:clamp(1.1rem,2.2vw,1.7rem); font-weight:600; line-height:1.4; max-width:680px; color:var(--white); border-left:3px solid var(--purple); padding-left:1.5rem; margin:1.5vh 0; }
+  .big-quote em { color:var(--purple-light); font-style:normal; }
+
+  /* NVIDIA slide special */
+  .nvidia-banner { background:linear-gradient(135deg,rgba(118,185,0,0.08),rgba(118,185,0,0.03)); border:1px solid rgba(118,185,0,0.2); border-radius:12px; padding:1rem 1.4rem; margin-bottom:1.5vh; max-width:820px; }
+  .nvidia-banner .label { font-family:'IBM Plex Mono',monospace; font-size:0.62rem; letter-spacing:0.2em; color:#76b900; margin-bottom:0.4rem; }
+  .nvidia-banner p { font-size:0.82rem; color:var(--grey); line-height:1.6; }
+
+  /* Section divider slide */
+  .section-divider { background:linear-gradient(135deg,rgba(124,58,237,0.06) 0%,rgba(6,214,160,0.03) 100%); }
+  .section-divider .section-num { font-family:'Syne',sans-serif; font-size:clamp(5rem,15vw,12rem); font-weight:800; line-height:1; opacity:0.07; position:absolute; right:5vw; bottom:5vh; }
+
+  /* Before/after */
+  .ba-grid { display:grid; grid-template-columns:1fr 1fr; gap:0.8rem; max-width:640px; width:100%; }
+  .ba-card { border-radius:10px; padding:0.8rem 1rem; border:1px solid; }
+  .ba-card.b { background:rgba(239,68,68,0.04); border-color:rgba(239,68,68,0.2); }
+  .ba-card.a { background:rgba(6,214,160,0.04); border-color:rgba(6,214,160,0.25); }
+  .ba-label { font-family:'IBM Plex Mono',monospace; font-size:0.58rem; letter-spacing:0.15em; text-transform:uppercase; margin-bottom:0.4rem; }
+  .ba-label.b { color:#f87171; } .ba-label.a { color:var(--cyan); }
+  .ba-card li { font-size:0.75rem; color:var(--grey); line-height:1.5; list-style:none; }
+  .ba-card li::before { content:'— '; opacity:0.45; }
+
+  /* Conclusion */
+  .concl-text { font-family:'Syne',sans-serif; font-size:clamp(1.3rem,2.5vw,2rem); font-weight:600; line-height:1.4; max-width:660px; background:linear-gradient(135deg,var(--white) 0%,var(--purple-light) 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+
+  /* QA links */
+  .qa-links { display:flex; gap:1.5rem; margin-top:2rem; justify-content:center; flex-wrap:wrap; }
+  .qa-link { font-family:'IBM Plex Mono',monospace; font-size:0.78rem; color:var(--grey); text-decoration:none; border:1px solid var(--grey2); border-radius:999px; padding:0.5rem 1.2rem; transition:all 0.25s; letter-spacing:0.04em; }
+  .qa-link:hover { border-color:var(--purple-light); color:var(--purple-light); box-shadow:0 0 16px rgba(167,139,250,0.2); }
+
+  /* Orbs */
+  .orb { position:absolute; border-radius:50%; filter:blur(80px); pointer-events:none; z-index:-1; }
+  .o1 { width:400px;height:400px;background:radial-gradient(circle,rgba(124,58,237,0.18) 0%,transparent 70%);top:-100px;right:-100px; }
+  .o2 { width:300px;height:300px;background:radial-gradient(circle,rgba(6,214,160,0.1) 0%,transparent 70%);bottom:-80px;left:20%; }
+
+  /* Section ribbon */
+  .ribbon { position:fixed; top:16px; right:5vw; font-family:'IBM Plex Mono',monospace; font-size:0.62rem; letter-spacing:0.15em; z-index:100; padding:4px 12px; border-radius:999px; border:1px solid; transition:all 0.4s; }
+  .ribbon-1 { color:var(--purple-light); border-color:rgba(124,58,237,0.3); background:rgba(124,58,237,0.08); }
+  .ribbon-2 { color:var(--cyan); border-color:rgba(6,214,160,0.3); background:rgba(6,214,160,0.08); }
+  .ribbon-3 { color:#76b900; border-color:rgba(118,185,0,0.3); background:rgba(118,185,0,0.08); }
+  .ribbon-4 { color:#fb923c; border-color:rgba(251,146,60,0.3); background:rgba(251,146,60,0.08); }
+
+  /* Architecture Diagram Styles */
+  .arch-diagram { display:flex; flex-direction:column; align-items:center; gap:0.4rem; margin:1.5vh 0; max-width:600px; }
+  .arch-layer { display:flex; align-items:center; justify-content:center; gap:1rem; width:100%; }
+  .arch-box { background:var(--card-bg); border:1px solid var(--card-border); border-radius:8px; padding:0.5rem 1rem; text-align:center; transition:all 0.3s; }
+  .arch-box:hover { border-color:var(--purple); transform:scale(1.02); }
+  .arch-box.channels { border-color:rgba(6,214,160,0.4); background:rgba(6,214,160,0.06); }
+  .arch-box.gateway { border-color:var(--purple); background:rgba(124,58,237,0.1); }
+  .arch-box.agent { border-color:rgba(167,139,250,0.5); background:rgba(167,139,250,0.08); }
+  .arch-box.memory { border-color:rgba(6,214,160,0.3); background:rgba(6,214,160,0.05); }
+  .arch-box h4 { font-family:'Syne',sans-serif; font-size:0.7rem; font-weight:700; color:var(--white); margin-bottom:0.1rem; }
+  .arch-box p { font-size:0.6rem; color:var(--grey); }
+  .arch-arrow { color:var(--purple-light); font-size:1.2rem; }
+  .arch-connector { width:1px; height:8px; background:linear-gradient(to bottom,var(--purple),var(--cyan)); }
+  .arch-label { font-family:'IBM Plex Mono',monospace; font-size:0.5rem; color:var(--grey2); text-transform:uppercase; letter-spacing:0.1em; }
+
+  /* Demo prompt box */
+  .demo-prompt { background:linear-gradient(135deg,rgba(6,214,160,0.08),rgba(6,214,160,0.03)); border:1px solid rgba(6,214,160,0.3); border-radius:12px; padding:1rem 1.4rem; margin-top:1.5vh; max-width:640px; }
+  .demo-prompt .label { font-family:'IBM Plex Mono',monospace; font-size:0.62rem; letter-spacing:0.15em; color:var(--cyan); margin-bottom:0.5rem; display:flex; align-items:center; gap:0.5rem; }
+  .demo-prompt .label::before { content:'▶'; font-size:0.7rem; }
+  .demo-prompt p { font-size:0.85rem; color:var(--white); font-style:italic; line-height:1.5; }
+
+  /* Skill link */
+  .skill-link { color:var(--cyan); text-decoration:none; border-bottom:1px dotted var(--cyan); transition:all 0.25s; }
+  .skill-link:hover { color:var(--purple-light); border-color:var(--purple-light); }
+
+  /* Architecture diagram animations */
+  .arch-box, .arch-connector, .arch-label { 
+    opacity:0; 
+    transform:translateY(12px); 
+    animation:archFadeIn 0.5s ease forwards; 
+  }
+  .arch-label { animation-delay:0.1s; }
+  .arch-box.channels { animation-delay:0.2s; }
+  .arch-box.channels + .arch-connector { animation-delay:0.3s; }
+  .arch-box.gateway { animation-delay:0.4s; }
+  .arch-box.gateway + .arch-connector { animation-delay:0.5s; }
+  .arch-box.agent { animation-delay:0.6s; }
+  .arch-box.agent + .arch-connector { animation-delay:0.7s; }
+  .arch-box.memory { animation-delay:0.8s; }
+  
+  @keyframes archFadeIn {
+    to { opacity:1; transform:translateY(0); }
+  }
+  
+  .slide.active .arch-box, 
+  .slide.active .arch-connector, 
+  .slide.active .arch-label { 
+    animation-play-state:running; 
+  }
+</style>
+</head>
+<body>
+
+<div class="cursor" id="cursor"></div>
+<div class="cursor-ring" id="cursorRing"></div>
+<canvas id="bg-canvas"></canvas>
+<div class="progress-bar" id="progressBar"></div>
+<div class="nav-dots" id="navDots"></div>
+<button class="nav-arrow nav-prev" id="prevBtn">&#8592;</button>
+<button class="nav-arrow nav-next" id="nextBtn">&#8594;</button>
+<div class="slide-num" id="slideNum"><span>01</span> / 16</div>
+<div class="ribbon ribbon-1" id="ribbon">INTRO</div>
+
+<div class="slides-wrapper">
+
+<!-- ═══════════════════════════════════════════════
+     SECTION 1 — WHAT IS OPENCLAW
+     ═══════════════════════════════════════════════ -->
+
+<!-- 01 TITLE -->
+<div class="slide center active" data-slide="1" data-section="INTRO" data-ribbon="1">
+  <div class="orb o1"></div><div class="orb o2"></div>
+  <div class="stagger" style="display:flex;flex-direction:column;align-items:center">
+    <div style="font-family:'IBM Plex Mono',monospace;font-size:0.68rem;letter-spacing:0.25em;color:var(--cyan);margin-bottom:1.5rem">OPENCLAW · LUC'S AI ASSISTANT JOURNEY</div>
+    <span class="logo-mark" style="font-size:clamp(4rem,11vw,9rem);margin-bottom:0.8rem">OpenClaw</span>
+    <p style="font-family:'Manrope',sans-serif;font-size:clamp(0.95rem,1.8vw,1.3rem);color:var(--grey);font-weight:300;max-width:520px;line-height:1.6;text-align:center">From reactive chatbot to proactive,<br>personalized AI operating system</p>
+    <div class="pills" style="justify-content:center;margin-top:2rem">
+      <span class="pill">What is it?</span>
+      <span class="pill">What can it do?</span>
+      <span class="pill c">NemoClaw · NVIDIA</span>
+      <span class="pill">How I use it</span>
+    </div>
+  </div>
+</div>
+
+<!-- 02 WHAT IS OPENCLAW / AI OS — MERGED WITH ARCHITECTURE -->
+<div class="slide" data-slide="2" data-section="WHAT IS OPENCLAW" data-ribbon="1">
+  <div class="orb o1"></div>
+  <div class="stagger">
+    <div class="overline">The platform</div>
+    <h2 class="slide-title">What is <span class="acc">OpenClaw?</span> / An <span class="acc">AI OS</span></h2>
+    
+    <!-- Architecture Diagram -->
+    <div class="arch-diagram" style="margin:1vh 0">
+      <div class="arch-label">Your Messages</div>
+      <div class="arch-layer">
+        <div class="arch-box channels">
+          <h4>📱 Channels</h4>
+          <p>Telegram · WhatsApp · Discord · iMessage</p>
+        </div>
+      </div>
+      <div class="arch-connector"></div>
+      <div class="arch-layer">
+        <div class="arch-box gateway">
+          <h4>🧭 Gateway</h4>
+          <p>Routing · Auth · Session Management</p>
+        </div>
+      </div>
+      <div class="arch-connector"></div>
+      <div class="arch-layer">
+        <div class="arch-box agent">
+          <h4>🤖 Agent Core</h4>
+          <p>Tools · Skills · Memory · Execution</p>
+        </div>
+      </div>
+      <div class="arch-connector"></div>
+      <div class="arch-layer">
+        <div class="arch-box memory">
+          <h4>🧠 Persistent Memory</h4>
+          <p>Obsidian Vault · Cross-Session Knowledge</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Before/After Comparison -->
+    <div class="ba-grid" style="margin-top:1vh;max-width:680px">
+      <div class="ba-card b">
+        <div class="ba-label b">❌ Old approach</div>
+        <ul>
+          <li>Isolated AI chatbots</li>
+          <li>No memory between sessions</li>
+          <li>Reactive — waits for input</li>
+          <li>Cloud-dependent, no privacy</li>
+        </ul>
+      </div>
+      <div class="ba-card a">
+        <div class="ba-label a">✓ OpenClaw approach</div>
+        <ul>
+          <li>Connected multi-agent system</li>
+          <li>Persistent vault-based memory</li>
+          <li>Proactive heartbeat scheduling</li>
+          <li>Local-first, self-hosted</li>
+        </ul>
+      </div>
+    </div>
+    
+    <div class="pills" style="margin-top:1vh">
+      <span class="pill">Node 24</span><span class="pill">35+ model providers</span><span class="pill">MIT License</span>
+    </div>
+  </div>
+</div>
+
+<!-- 03 HOW IT WORKS -->
+<div class="slide" data-slide="3" data-section="WHAT IS OPENCLAW" data-ribbon="1">
+  <div class="orb o1"></div>
+  <div class="stagger">
+    <div class="overline">Architecture</div>
+    <h2 class="slide-title">How it <span class="acc">Works</span></h2>
+    <p class="body-text">The Gateway is the single source of truth — it handles sessions, routing, channel connections, and agent communication.</p>
+    <div class="cards-grid g3">
+      <div class="card"><h3>📱 Channels</h3><p>Your message arrives via Telegram, WhatsApp, Discord or iMessage</p></div>
+      <div class="card"><h3>🧭 Gateway</h3><p>Routes to the right agent session, handles auth, chunking and streaming</p></div>
+      <div class="card"><h3>🤖 Agent</h3><p>Executes with tools, reads memory, uses skills, responds back</p></div>
+    </div>
+    <div style="margin-top:2vh">
+      <div class="col-title" style="margin-bottom:0.8rem">Quick start — 3 commands</div>
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:0.78rem;color:var(--grey);background:rgba(255,255,255,0.03);border:1px solid var(--card-border);border-radius:10px;padding:1rem 1.4rem;line-height:2;max-width:520px">
+        <span style="color:var(--grey2)">$</span> npm install -g openclaw@latest<br>
+        <span style="color:var(--grey2)">$</span> openclaw onboard --install-daemon<br>
+        <span style="color:var(--grey2)">$</span> openclaw dashboard
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     SECTION 2 — WHAT CAN YOU DO WITH IT
+     ═══════════════════════════════════════════════ -->
+
+<!-- 04 CAPABILITIES OVERVIEW -->
+<div class="slide" data-slide="4" data-section="WHAT CAN YOU DO WITH IT" data-ribbon="2">
+  <div class="orb o2"></div>
+  <div class="stagger">
+    <div class="overline">Capabilities</div>
+    <h2 class="slide-title">What Can You <span class="acc-c">Do With It?</span></h2>
+    <div class="cards-grid g4" style="max-width:960px">
+      <div class="card"><h3>🌐 Browser control</h3><p>Web interaction, data extraction, automated browsing</p></div>
+      <div class="card"><h3>🔍 Web search</h3><p>Brave, Perplexity, Gemini — real-time research</p></div>
+      <div class="card"><h3>💻 Code execution</h3><p>Run scripts, automate dev tasks, spawn coding agents</p></div>
+      <div class="card"><h3>📁 File management</h3><p>Read, write, organize files across your system</p></div>
+      <div class="card"><h3>📅 Calendar & email</h3><p>Proactive briefings, event awareness, notifications</p></div>
+      <div class="card"><h3>🎨 Image generation</h3><p>Create visuals via connected image models</p></div>
+      <div class="card"><h3>🔄 Pipelines</h3><p>Mission Control workflow chains for multi-step automation</p></div>
+      <div class="card"><h3>📱 Device control</h3><p>iOS/Android nodes — camera, TTS, GPS, SMS</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- 05 PROACTIVE FEATURES -->
+<div class="slide" data-slide="5" data-section="WHAT CAN YOU DO WITH IT" data-ribbon="2">
+  <div class="orb o1"></div>
+  <div class="stagger">
+    <div class="overline">Always-on intelligence</div>
+    <h2 class="slide-title">Proactive <span class="acc">Assistance</span></h2>
+    <p class="body-text">Unlike a standard chatbot, OpenClaw can <em style="color:var(--purple-light)">act without being asked</em>. The heartbeat system runs on a schedule — checking, notifying, and updating memory automatically.</p>
+    <div class="two-col">
+      <ul class="blist">
+        <li><span class="dot-i"></span><div><strong>Heartbeat</strong> — periodic checks for email, weather, calendar</div></li>
+        <li><span class="dot-i"></span><div><strong>Memory maintenance</strong> — auto-curates long-term knowledge</div></li>
+        <li><span class="dot-i"></span><div><strong>Context awareness</strong> — learns habits and patterns over time</div></li>
+        <li><span class="dot-i"></span><div><strong>Initiative</strong> — offers help when patterns are detected</div></li>
+      </ul>
+      <ul class="blist">
+        <li><span class="dot-i"></span><div><strong>Cron scheduling</strong> — run tasks at any interval</div></li>
+        <li><span class="dot-i"></span><div><strong>Multi-channel</strong> — push updates to any connected chat app</div></li>
+        <li><span class="dot-i"></span><div><strong>Session persistence</strong> — agent knows where it left off</div></li>
+        <li><span class="dot-i"></span><div><strong>Self-improvement</strong> — learns from corrections</div></li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- 06 MEMORY SYSTEM -->
+<div class="slide" data-slide="6" data-section="WHAT CAN YOU DO WITH IT" data-ribbon="2">
+  <div class="orb o2"></div>
+  <div class="stagger">
+    <div class="overline">Knowledge layer</div>
+    <h2 class="slide-title">Memory & <span class="acc">Knowledge</span></h2>
+    <p class="body-text">The memory system is what separates OpenClaw from a stateless chatbot. Every session builds on the last — people, projects, and preferences are tracked and accessible across agents.</p>
+    <div class="two-col">
+      <div>
+        <div class="col-title">Vault structure (Obsidian)</div>
+        <ul class="blist" style="max-width:100%">
+          <li><span class="dot-i"></span><div>Daily notes: <code style="font-size:0.75rem;color:var(--cyan)">shared/daily/YYYY-MM-DD.md</code></div></li>
+          <li><span class="dot-i"></span><div>Long-term: <code style="font-size:0.75rem;color:var(--cyan)">agents/main/MEMORY.md</code></div></li>
+          <li><span class="dot-i"></span><div>People: <code style="font-size:0.75rem;color:var(--cyan)">shared/people/&lt;name&gt;.md</code></div></li>
+          <li><span class="dot-i"></span><div>Projects: <code style="font-size:0.75rem;color:var(--cyan)">shared/projects/&lt;name&gt;.md</code></div></li>
+        </ul>
+      </div>
+      <div>
+        <div class="col-title c">Benefits</div>
+        <ul class="blist" style="max-width:100%">
+          <li><span class="dot-i"></span><div>Syncs cross-device via OneDrive</div></li>
+          <li><span class="dot-i"></span><div>Shared across all sub-agents</div></li>
+          <li><span class="dot-i"></span><div>Human-editable markdown format</div></li>
+          <li><span class="dot-i"></span><div>Fully searchable, no cloud lock-in</div></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     SECTION 3 — NEMOCLAW · NVIDIA
+     ═══════════════════════════════════════════════ -->
+
+<!-- 07 NEMOCLAW — MERGED (INTRO + OS ANALOGY) -->
+<div class="slide" data-slide="7" data-section="NEMOCLAW · NVIDIA" data-ribbon="3">
+  <div class="orb o2"></div><div class="orb o1"></div>
+  <div class="stagger">
+    <div class="overline" style="color:#76b900">Industry validation</div>
+    <h2 class="slide-title">NVIDIA & <span style="color:#76b900">NemoClaw</span> — The <span style="color:#76b900">Linux</span> of AI</h2>
+    <div class="nvidia-banner">
+      <div class="label">JENSEN HUANG · NVIDIA KEYNOTE — <a href="https://www.youtube.com/watch?v=kRmZ5zmMS2o&t=240s" target="_blank" style="color:#76b900;text-decoration:none;border-bottom:1px dotted #76b900;transition:opacity 0.2s" onmouseover="this.style.opacity='0.7'" onmouseout="this.style.opacity='1'">Watch on YouTube ↗</a></div>
+      <p>NVIDIA endorsed OpenClaw to the enterprise community, introducing NemoClaw — an enterprise-ready reference design with policy engines, privacy routers, and guardrails for secure global deployment.</p>
+    </div>
+    <div class="big-quote" style="border-color:#76b900;font-size:clamp(0.88rem,1.6vw,1.25rem);margin:1vh 0">Every enterprise will need an OpenClaw strategy — <em style="color:#76b900">analogous to past mandatory Linux, HTTP, and Kubernetes strategies.</em></div>
+    <div class="cards-grid g3" style="max-width:820px;margin-top:0.8vh">
+      <div class="card"><h3>Linux <span style="color:var(--grey);font-weight:400;font-family:'Manrope'">→</span></h3><p>Managed processes and OS resources</p></div>
+      <div class="card"><h3>Kubernetes <span style="color:var(--grey);font-weight:400;font-family:'Manrope'">→</span></h3><p>Orchestrated containerized workloads</p></div>
+      <div class="card"><h3 class="c">OpenClaw <span style="color:var(--grey);font-weight:400;font-family:'Manrope'">→</span></h3><p>Orchestrates autonomous AI agents + NemoCloud enterprise layer</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     SECTION 4 — HOW I USE IT
+     ═══════════════════════════════════════════════ -->
+
+<!-- 08 MY SETUP + JOURNEY (MERGED) -->
+<div class="slide" data-slide="8" data-section="HOW I USE IT" data-ribbon="4">
+  <div class="orb o2"></div>
+  <div class="stagger">
+    <div class="overline">Personal configuration &amp; evolution</div>
+    <h2 class="slide-title">My <span class="acc">Setup</span> &amp; <span class="acc-c">Journey</span></h2>
+    <div class="two-col" style="margin-bottom:1.2vh">
+      <div>
+        <div class="col-title">Platform &amp; Environment</div>
+        <ul class="blist" style="max-width:100%">
+          <li><span class="dot-i"></span><div><strong>Channel:</strong> Telegram (@LucBrinkcate)</div></li>
+          <li><span class="dot-i"></span><div><strong>OS:</strong> Windows + old Huawei (Termux)</div></li>
+          <li><span class="dot-i"></span><div><strong>Persona:</strong> Jarvis · <strong>Model:</strong> DeepSeek V3 (OpenRouter)</div></li>
+          <li><span class="dot-i"></span><div><strong>Sub-agent:</strong> DeepSeek R1 for reasoning</div></li>
+        </ul>
+      </div>
+      <div>
+        <div class="col-title c">Memory System</div>
+        <ul class="blist" style="max-width:100%">
+          <li><span class="dot-i"></span><div><strong>Primary:</strong> Obsidian vault</div></li>
+          <li><span class="dot-i"></span><div><strong>Sync:</strong> OneDrive (cross-device)</div></li>
+          <li><span class="dot-i"></span><div><strong>Daily notes</strong> + long-term MEMORY.md</div></li>
+          <li><span class="dot-i"></span><div><strong>Shared</strong> across all sub-agents</div></li>
+        </ul>
+      </div>
+    </div>
+    <!-- Horizontal phase timeline -->
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.6rem;max-width:860px;width:100%">
+      <div class="card" style="padding:0.7rem 0.9rem">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:0.54rem;color:var(--cyan);letter-spacing:0.1em;margin-bottom:0.3rem">PHASE 1</div>
+        <h3 style="font-size:0.78rem;margin-bottom:0.2rem">Basic Chat</h3>
+        <p style="font-size:0.68rem">Simple Telegram prompt &amp; response only</p>
+      </div>
+      <div class="card" style="padding:0.7rem 0.9rem">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:0.54rem;color:var(--cyan);letter-spacing:0.1em;margin-bottom:0.3rem">PHASE 2</div>
+        <h3 style="font-size:0.78rem;margin-bottom:0.2rem">Obsidian Memory</h3>
+        <p style="font-size:0.68rem">Vault-based persistence — Jarvis remembers</p>
+      </div>
+      <div class="card" style="padding:0.7rem 0.9rem">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:0.54rem;color:var(--cyan);letter-spacing:0.1em;margin-bottom:0.3rem">PHASE 3</div>
+        <h3 style="font-size:0.78rem;margin-bottom:0.2rem">Heartbeat + Agents</h3>
+        <p style="font-size:0.68rem">Proactive mode, multi-agent, coding sub-agent</p>
+      </div>
+      <div class="card" style="padding:0.7rem 0.9rem;border-color:rgba(6,214,160,0.35)">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:0.54rem;color:var(--cyan);letter-spacing:0.1em;margin-bottom:0.3rem">PHASE 4</div>
+        <h3 style="font-size:0.78rem;margin-bottom:0.2rem;color:var(--cyan)">Fitness + Termux</h3>
+        <p style="font-size:0.68rem">Strava API + 24/7 Huawei mobile node</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 09 MY SKILLS STACK -->
+<div class="slide" data-slide="9" data-section="HOW I USE IT" data-ribbon="4">
+  <div class="orb o2"></div>
+  <div class="stagger">
+    <div class="overline">Active skills</div>
+    <h2 class="slide-title">My <span class="acc">Skills</span> Stack</h2>
+    <div class="cards-grid g4" style="max-width:940px">
+      <div class="card"><h3>📝 Obsidian</h3><p>Vault integration and note management</p></div>
+      <div class="card"><h3>🌐 Browser</h3><p>Automated web interaction and data extraction</p></div>
+      <div class="card"><h3>☁️ Weather</h3><p>Real-time forecasts in morning briefings</p></div>
+      <div class="card"><h3>📦 GitHub</h3><p>Repo management, PRs, automation</p></div>
+      <div class="card"><h3>🏃 Strava</h3><p>Fitness data sync and ACWR analysis</p></div>
+      <div class="card"><h3>🎨 Image gen</h3><p>Nano Banana Pro for visuals</p></div>
+      <div class="card"><h3>🚀 Mission Control</h3><p>Multi-step automation pipelines — <a href="http://100.81.142.12:4000/workspace/default" class="skill-link" target="_blank">Open Workspace ↗</a></p></div>
+      <div class="card"><h3>🤖 Multi-agent</h3><p>coding-agent + opencode-controller</p></div>
+      <div class="card"><h3>📊 Excel / XLSX</h3><p>Spreadsheet automation — <a href="https://clawhub.ai/ivangdavila/excel-xlsx" class="skill-link" target="_blank">ClawHub skill ↗</a></p></div>
+    </div>
+  </div>
+</div>
+
+<!-- 10 MY USE CASES OVERVIEW -->
+<div class="slide" data-slide="10" data-section="HOW I USE IT" data-ribbon="4">
+  <div class="orb o1"></div>
+  <div class="stagger">
+    <div class="overline">Day-to-day in practice</div>
+    <h2 class="slide-title">My <span class="acc-c">Use Cases</span></h2>
+    <ul class="blist">
+      <li><span class="num">01</span><div><strong>Daily briefing</strong> — weather, calendar and notifications delivered every morning without asking</div></li>
+      <li><span class="num">02</span><div><strong>Content creation</strong> — writing assistance, image generation, research pipelines</div></li>
+      <li><span class="num">03</span><div><strong>Knowledge organization</strong> — Obsidian vault maintenance, auto-tagging, summarizing</div></li>
+      <li><span class="num">04</span><div><strong>Development assistance</strong> — coding help via opencode-controller sub-agent</div></li>
+      <li><span class="num">05</span><div><strong>Fitness tracking</strong> — Strava API integration with ACWR analysis and PR alerts ↓</div></li>
+      <li><span class="num">06</span><div><strong>Mobile automation</strong> — full device control via Termux on an old phone ↓</div></li>
+    </ul>
+  </div>
+</div>
+
+<!-- 11 DEEP-DIVE: FITNESS -->
+<div class="slide" data-slide="11" data-section="HOW I USE IT" data-ribbon="4">
+  <div class="orb o2"></div>
+  <div class="stagger">
+    <div class="overline">Deep-dive 01 · AI-powered training coach</div>
+    <h2 class="slide-title"><span class="acc-c">Fitness</span> Assistant</h2>
+    <div class="two-col">
+      <div>
+        <div class="col-title">Data & Analysis</div>
+        <ul class="blist" style="max-width:100%">
+          <li><span class="dot-i"></span><div><strong>Source:</strong> Strava API (client ID 206077)</div></li>
+          <li><span class="dot-i"></span><div><strong>Metrics:</strong> distance, time, heart rate</div></li>
+          <li><span class="dot-i"></span><div><strong>Sync:</strong> daily at 09:00 UTC</div></li>
+          <li><span class="dot-i"></span><div><strong>Analysis:</strong> ACWR, recovery, PR tracking</div></li>
+        </ul>
+      </div>
+      <div>
+        <div class="col-title c">Benefits</div>
+        <ul class="blist" style="max-width:100%">
+          <li><span class="dot-i"></span><div>Injury prevention alerts</div></li>
+          <li><span class="dot-i"></span><div>Performance optimization</div></li>
+          <li><span class="dot-i"></span><div>Automated data processing</div></li>
+          <li><span class="dot-i"></span><div>Personalized training recommendations</div></li>
+        </ul>
+      </div>
+    </div>
+    <div class="pills" style="margin-top:2vh">
+      <span class="pill">Powerlifting · bench / squat / deadlift</span>
+      <span class="pill c">Wintertriatlon Twente · run / bike / skate</span>
+    </div>
+  </div>
+</div>
+
+<!-- 12 DEEP-DIVE: TERMUX -->
+<div class="slide" data-slide="12" data-section="HOW I USE IT" data-ribbon="4">
+  <div class="orb o1"></div>
+  <div class="stagger">
+    <div class="overline">Deep-dive 02 · OpenClaw on old Huawei phone</div>
+    <h2 class="slide-title"><span class="acc">Termux</span> Mobile Node</h2>
+    <div class="two-col">
+      <div>
+        <div class="col-title">Core Functions</div>
+        <ul class="blist" style="max-width:100%">
+          <li><span class="dot-i"></span><div>Live weather forecast fetching</div></li>
+          <li><span class="dot-i"></span><div>Speaker broadcast as smart alarm</div></li>
+          <li><span class="dot-i"></span><div>OpenClaw + Termux Ubuntu layer</div></li>
+          <li><span class="dot-i"></span><div>90+ Termux:API commands available</div></li>
+        </ul>
+      </div>
+      <div>
+        <div class="col-title c">Capabilities</div>
+        <ul class="blist" style="max-width:100%">
+          <li><span class="dot-i"></span><div>TTS, media playback, notifications</div></li>
+          <li><span class="dot-i"></span><div>GPS, accelerometer sensors</div></li>
+          <li><span class="dot-i"></span><div>Camera, flashlight, SMS</div></li>
+          <li><span class="dot-i"></span><div>ADB over WiFi device control</div></li>
+        </ul>
+      </div>
+    </div>
+    
+    <!-- Live Demo Prompt -->
+    <div class="demo-prompt">
+      <div class="label">Live Demo Prompt</div>
+      <p>"Fetch my fitness data and tell me over the speaker when my last workout was and what exercises I did."</p>
+    </div>
+    
+    <p style="font-size:0.78rem;color:var(--grey);margin-top:1.5vh">Official iOS and Android nodes also available — Canvas, voice recording, screen sharing, location.</p>
+  </div>
+</div>
+
+<!-- 13 MULTI-AGENT -->
+<div class="slide" data-slide="13" data-section="HOW I USE IT" data-ribbon="4">
+  <div class="orb o1"></div>
+  <div class="stagger">
+    <div class="overline">Agent architecture</div>
+    <h2 class="slide-title">Multi-Agent <span class="acc">Setup</span></h2>
+    <p class="body-text">Instead of one agent doing everything, I route tasks to specialized sub-agents — each with its own workspace, tools, and context.</p>
+    <ul class="blist" style="max-width:680px">
+      <li><span class="dot-i"></span><div><strong>Skill-based spawning</strong> — agents created from skill definitions automatically</div></li>
+      <li><span class="dot-i"></span><div><strong>Workspace isolation</strong> — safe sandboxed environments per agent</div></li>
+      <li><span class="dot-i"></span><div><strong>ACP harness</strong> — persistent sessions survive restarts</div></li>
+      <li><span class="dot-i"></span><div><strong>Session management</strong> — list, steer and kill sub-agents from Telegram</div></li>
+      <li><span class="dot-i"></span><div><strong>Mission Control pipelines</strong> — chain agents together for complex workflows — <a href="http://100.81.142.12:4000/workspace/default" class="skill-link" target="_blank">Open Workspace ↗</a></div></li>
+    </ul>
+  </div>
+</div>
+
+<!-- 14 BENEFITS -->
+<div class="slide" data-slide="14" data-section="HOW I USE IT" data-ribbon="4">
+  <div class="orb o2"></div>
+  <div class="stagger">
+    <div class="overline">What I gained</div>
+    <h2 class="slide-title">Benefits <span class="acc">Experienced</span></h2>
+    <div class="cards-grid g3" style="max-width:860px">
+      <div class="card"><h3>🎨 Personalization</h3><p>Truly understands context, preferences, and history</p></div>
+      <div class="card"><h3>⚡ Efficiency</h3><p>Automates the repetitive information gathering I used to do manually</p></div>
+      <div class="card"><h3>📚 Learning</h3><p>Helps explore new topics and skills faster with full context</p></div>
+      <div class="card"><h3 class="c">🔐 Privacy</h3><p>Local processing — nothing leaves my machine unless I decide</p></div>
+      <div class="card"><h3 class="c">🧩 Extensibility</h3><p>Skills expand capabilities exactly when a new need arises</p></div>
+      <div class="card"><h3 class="c">💪 Reliability</h3><p>Consistent, always-on assistance — no fatigue, no forgetting</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- 15 CONCLUSION -->
+<div class="slide" data-slide="15" data-section="CONCLUSION" data-ribbon="1">
+  <div class="orb o1"></div><div class="orb o2"></div>
+  <div class="stagger">
+    <div class="overline">Takeaway</div>
+    <h2 class="slide-title"><span class="acc">Conclusion</span></h2>
+    <p class="concl-text">OpenClaw transforms AI assistance from a reactive chatbot into a proactive, personalized operating system that grows with your habits and needs.</p>
+    <p class="body-text" style="margin-top:2vh">With NVIDIA's NemoClaw validation, OpenClaw is becoming the standard — not just for developers like me, but for every organization that wants to run autonomous agents responsibly.</p>
+    <div class="pills" style="margin-top:2vh">
+      <span class="pill">✓ Local-first</span>
+      <span class="pill">✓ Multi-channel</span>
+      <span class="pill">✓ Always learning</span>
+      <span class="pill c">✓ Enterprise-validated</span>
+      <span class="pill c">✓ Open source</span>
+    </div>
+  </div>
+</div>
+
+<!-- 16 Q&A -->
+<div class="slide center" data-slide="16" data-section="Q&A" data-ribbon="1">
+  <div class="orb o1"></div><div class="orb o2"></div>
+  <div class="stagger" style="display:flex;flex-direction:column;align-items:center">
+    <span class="logo-mark" style="font-size:clamp(4rem,12vw,10rem);margin-bottom:1rem">Q&A</span>
+    <p style="font-family:'Manrope',sans-serif;font-size:1.1rem;color:var(--grey);font-weight:300">Questions? Let's talk.</p>
+    <div class="qa-links">
+      <a class="qa-link" href="#">Telegram: @LucBrinkcate</a>
+      <a class="qa-link" href="https://docs.openclaw.ai">docs.openclaw.ai</a>
+      <a class="qa-link" href="https://clawhub.com">clawhub.com</a>
+      <a class="qa-link" href="https://discord.com/invite/clawd">Discord</a>
+    </div>
+  </div>
+</div>
+
+</div><!-- end slides-wrapper -->
+
+<script>
+// ── Particles ──────────────────────────────────────────────
+const canvas = document.getElementById('bg-canvas');
+const ctx = canvas.getContext('2d');
+let W, H, particles = [];
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+resize(); window.addEventListener('resize', resize);
+class Particle {
+  constructor() { this.reset(); }
+  reset() {
+    this.x = Math.random()*W; this.y = Math.random()*H;
+    this.r = Math.random()*1.1+0.3;
+    this.vx = (Math.random()-0.5)*0.14; this.vy = (Math.random()-0.5)*0.14;
+    this.alpha = Math.random()*0.45+0.08;
+    this.color = Math.random()>0.72 ? '#7c3aed' : '#a78bfa';
+  }
+  update() { this.x+=this.vx; this.y+=this.vy; if(this.x<0||this.x>W||this.y<0||this.y>H) this.reset(); }
+  draw() { ctx.beginPath(); ctx.arc(this.x,this.y,this.r,0,Math.PI*2); ctx.fillStyle=this.color; ctx.globalAlpha=this.alpha; ctx.fill(); }
+}
+for(let i=0;i<110;i++) particles.push(new Particle());
+function drawConn() {
+  for(let i=0;i<particles.length;i++) for(let j=i+1;j<particles.length;j++) {
+    const dx=particles[i].x-particles[j].x, dy=particles[i].y-particles[j].y, d=Math.sqrt(dx*dx+dy*dy);
+    if(d<85){ ctx.beginPath(); ctx.moveTo(particles[i].x,particles[i].y); ctx.lineTo(particles[j].x,particles[j].y); ctx.strokeStyle='#7c3aed'; ctx.globalAlpha=(1-d/85)*0.1; ctx.lineWidth=0.5; ctx.stroke(); }
+  }
+}
+(function anim(){ ctx.clearRect(0,0,W,H); ctx.globalAlpha=1; particles.forEach(p=>{p.update();p.draw();}); drawConn(); ctx.globalAlpha=1; requestAnimationFrame(anim); })();
+
+// ── Cursor ──────────────────────────────────────────────────
+const dot = document.getElementById('cursor'), ring = document.getElementById('cursorRing');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;});
+(function ac(){ rx+=(mx-rx)*0.15; ry+=(my-ry)*0.15; dot.style.left=mx+'px'; dot.style.top=my+'px'; ring.style.left=rx+'px'; ring.style.top=ry+'px'; requestAnimationFrame(ac); })();
+document.addEventListener('mousedown',()=>{dot.style.transform='translate(-50%,-50%) scale(2)';ring.style.transform='translate(-50%,-50%) scale(0.7)';});
+document.addEventListener('mouseup',()=>{dot.style.transform='translate(-50%,-50%) scale(1)';ring.style.transform='translate(-50%,-50%) scale(1)';});
+
+// ── Slides ──────────────────────────────────────────────────
+const slides = document.querySelectorAll('.slide');
+const total = slides.length;
+let current = 0;
+const progressBar = document.getElementById('progressBar');
+const slideNumEl = document.getElementById('slideNum');
+const dotsEl = document.getElementById('navDots');
+const ribbon = document.getElementById('ribbon');
+
+slides.forEach((_,i)=>{ const d=document.createElement('div'); d.className='dot'+(i===0?' active':''); d.addEventListener('click',()=>goTo(i)); dotsEl.appendChild(d); });
+
+function goTo(idx) {
+  if(idx===current||idx<0||idx>=total) return;
+  slides[current].classList.remove('active');
+  current = idx;
+  slides[current].classList.add('active');
+  updateUI();
+}
+
+function updateUI() {
+  document.querySelectorAll('.dot').forEach((d,i)=>d.classList.toggle('active',i===current));
+  progressBar.style.width = ((current+1)/total*100)+'%';
+  slideNumEl.innerHTML = `<span>${String(current+1).padStart(2,'0')}</span> / ${String(total).padStart(2,'0')}`;
+  const s = slides[current];
+  const sec = s.dataset.section || '';
+  const rb = s.dataset.ribbon || '1';
+  ribbon.textContent = sec;
+  ribbon.className = `ribbon ribbon-${rb}`;
+}
+updateUI();
+
+document.getElementById('prevBtn').addEventListener('click',()=>goTo(current-1));
+document.getElementById('nextBtn').addEventListener('click',()=>goTo(current+1));
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key==='ArrowDown'||e.key===' ') goTo(current+1);
+  if(e.key==='ArrowLeft'||e.key==='ArrowUp') goTo(current-1);
+});
+let tx=0;
+document.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;});
+document.addEventListener('touchend',e=>{ const dx=e.changedTouches[0].clientX-tx; if(Math.abs(dx)>50) goTo(dx<0?current+1:current-1); });
+let wc=false;
+document.addEventListener('wheel',e=>{ if(wc)return; wc=true; goTo(e.deltaY>0?current+1:current-1); setTimeout(()=>{wc=false;},700); });
+</script>
+</body>
+</html>
